@@ -10,3 +10,10 @@ artifacts/*.pkl
 data/raw/*.csv
 
 .env
+
+
+data/processed/*.csv
+
+.vscode/
+
+archive (5)/
