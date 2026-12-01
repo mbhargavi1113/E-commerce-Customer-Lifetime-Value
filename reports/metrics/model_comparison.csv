@@ -1,4 +1,4 @@
 Model,CV AUC (before tuning),Test AUC (after tuning),Selected
-LogisticRegression,0.5884,0.5905,Yes
-RandomForest,0.5266,,
-XGBoost,0.533,,
+LogisticRegression,0.5892,0.5906,Yes
+RandomForest,0.5306,,
+XGBoost,0.5398,,
