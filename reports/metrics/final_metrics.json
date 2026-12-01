@@ -1,0 +1,19 @@
+{
+  "best_model": "Linear Regression (Ridge)",
+  "best_params": {
+    "alpha": 10
+  },
+  "cv_scores_default": {
+    "linear_regression": 0.9477520804942738,
+    "random_forest": 0.9366473795922822,
+    "xgboost": 0.8949479921255058
+  },
+  "cv_r2_tuned": 0.9480589651069916,
+  "test_metrics": {
+    "R2": 0.9383200908345165,
+    "RMSE": 55.19020545821601,
+    "MAE": 14.645503460604115,
+    "Top10_capture": 0.8853932584269663
+  },
+  "cv_test_gap": 0.009738874272475107
+}

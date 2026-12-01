@@ -1,13 +1,18 @@
+"""
+E-commerce CLV — Logging (Unit 2)
+=================================
+Every run writes a new timestamped log file into <project root>/logs/.
+The folder is anchored to the project root, so running from notebooks/
+or tests/ does not create stray logs/ folders.
+"""
+
 import logging
-import os
 from datetime import datetime
 
+from src.config.config import LOG_DIR
+
 LOG_FILE = f"{datetime.now().strftime('%m_%d_%Y_%H_%M_%S')}.log"
-
-logs_dir = os.path.join(os.getcwd(), "logs")
-os.makedirs(logs_dir, exist_ok=True)
-
-LOG_FILE_PATH = os.path.join(logs_dir, LOG_FILE)
+LOG_FILE_PATH = LOG_DIR / LOG_FILE
 
 logging.basicConfig(
     filename=LOG_FILE_PATH,
