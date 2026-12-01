@@ -1,0 +1,4 @@
+model,cv_r2_default,cv_r2_tuned,test_r2,selected
+Linear Regression (Ridge),0.9478,0.9481,0.9383,True
+Random Forest,0.9366,,,False
+XGBoost,0.8949,,,False

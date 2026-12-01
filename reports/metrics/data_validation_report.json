@@ -1,0 +1,63 @@
+{
+  "schema_ok": true,
+  "missing_columns": {},
+  "row_counts": {
+    "customers": 99441,
+    "orders": 99441,
+    "order_items": 112650,
+    "payments": 103886,
+    "products": 32951,
+    "category_translation": 71
+  },
+  "missing_values": {
+    "customers": {},
+    "orders": {
+      "order_approved_at": 160,
+      "order_delivered_carrier_date": 1783,
+      "order_delivered_customer_date": 2965
+    },
+    "order_items": {},
+    "payments": {},
+    "products": {
+      "product_category_name": 610,
+      "product_name_lenght": 610,
+      "product_description_lenght": 610,
+      "product_photos_qty": 610,
+      "product_weight_g": 2,
+      "product_length_cm": 2,
+      "product_height_cm": 2,
+      "product_width_cm": 2
+    },
+    "category_translation": {}
+  },
+  "duplicate_keys": {
+    "customers": 0,
+    "orders": 0,
+    "order_items": 0,
+    "payments": 0,
+    "products": 0,
+    "category_translation": 0
+  },
+  "unparseable_timestamps": 0,
+  "purchase_date_min": "2016-09-04 21:15:19",
+  "purchase_date_max": "2018-10-17 17:30:18",
+  "negative_prices": 0,
+  "negative_freight": 0,
+  "negative_payments": 0,
+  "zero_value_payments": 9,
+  "orders_without_payment": 1,
+  "orders_without_items": 775,
+  "unique_customers": 96096,
+  "customer_ids": 99441,
+  "order_status_counts": {
+    "delivered": 96478,
+    "shipped": 1107,
+    "canceled": 625,
+    "unavailable": 609,
+    "invoiced": 314,
+    "processing": 301,
+    "created": 5,
+    "approved": 2
+  },
+  "passed": true
+}

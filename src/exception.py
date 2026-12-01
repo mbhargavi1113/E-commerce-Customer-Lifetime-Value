@@ -1,8 +1,17 @@
+"""
+E-commerce CLV — Custom Exception (Unit 2)
+==========================================
+Wraps any error with the file name and line number where it happened.
+"""
+
 import sys
 
 
 def error_message_detail(error, error_detail: sys):
     _, _, exc_tb = error_detail.exc_info()
+
+    if exc_tb is None:  # raised directly, not from inside an except block
+        return f"Error message [{str(error)}]"
 
     file_name = exc_tb.tb_frame.f_code.co_filename
     line_number = exc_tb.tb_lineno
@@ -15,13 +24,9 @@ def error_message_detail(error, error_detail: sys):
 
 
 class CustomException(Exception):
-    def __init__(self, error_message, error_detail: sys):
+    def __init__(self, error_message, error_detail: sys = sys):
         super().__init__(error_message)
-
-        self.error_message = error_message_detail(
-            error_message,
-            error_detail
-        )
+        self.error_message = error_message_detail(error_message, error_detail)
 
     def __str__(self):
         return self.error_message
