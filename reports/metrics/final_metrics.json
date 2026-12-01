@@ -1,19 +1,19 @@
 {
-  "best_model": "Linear Regression (Ridge)",
+  "best_model": "LogisticRegression",
   "best_params": {
-    "alpha": 10
+    "C": 0.01
   },
-  "cv_scores_default": {
-    "linear_regression": 0.9477520804942738,
-    "random_forest": 0.9366473795922822,
-    "xgboost": 0.8949479921255058
+  "cv_auc_default": {
+    "logistic_regression": 0.588442791328786,
+    "random_forest": 0.5265947539486407,
+    "xgboost": 0.5329959444195698
   },
-  "cv_r2_tuned": 0.9480589651069916,
+  "cv_auc_tuned": 0.5972427305244056,
   "test_metrics": {
-    "R2": 0.9383200908345165,
-    "RMSE": 55.19020545821601,
-    "MAE": 14.645503460604115,
-    "Top10_capture": 0.8853932584269663
+    "AUC": 0.5905410014521197,
+    "Accuracy": 0.9745838956365273,
+    "Top10_lift": 1.8584070796460177
   },
-  "cv_test_gap": 0.009738874272475107
+  "cv_test_gap": 0.006701729072285834,
+  "classification_report": "              precision    recall  f1-score   support\n\n           0       0.97      1.00      0.99      4333\n           1       0.00      0.00      0.00       113\n\n    accuracy                           0.97      4446\n   macro avg       0.49      0.50      0.49      4446\nweighted avg       0.95      0.97      0.96      4446\n"
 }

@@ -1,39 +1,62 @@
 """
 E-commerce CLV — Model Evaluation
 =================================
-Metrics used throughout the project:
+Two kinds of results are measured:
 
-  R2    share of CLV variation explained (higher is better, used for CV and tuning)
-  RMSE  typical error in R$, punishes big misses on high-value customers
-  MAE   average error in R$, easy to explain to a business audience
-  Top-10% capture
-        of the customers who REALLY end up in the top 10% by CLV, what share
-        does the model also place in its top 10%? This is the business question
-        CLV answers: "who are our most valuable customers?"
+1. "Will the customer buy again in the next 12 months?" (the model's target)
+   AUC       how well the model ranks returning customers above the rest
+             (0.5 = guessing, 1.0 = perfect). The course's main metric.
+   Accuracy  share of correct Yes/No answers. Shown, but misleading here:
+             saying "nobody returns" is ~97.5% accurate and useless.
+   Top-10% lift
+             returning customers found among the 10% the model ranks highest,
+             compared with picking 10% at random (lift 2.0 = twice as many).
 
-Every model is also compared to the naive rule  CLV = first order value,
-because ~95% of Olist customers never buy again.
+2. Expected long-term value (money)
+   expected_value = P(buy again) x average 12-month spend of returning customers
+   R2, RMSE, MAE  compare it with the money customers really spent.
 """
 
 import sys
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.metrics import (
+    accuracy_score,
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score,
+    roc_auc_score,
+)
 
 from src.exception import CustomException
 
 
-def top_decile_capture(y_true, y_pred, top_fraction: float = 0.10) -> float:
-    y_true = np.asarray(y_true, dtype=float)
-    y_pred = np.asarray(y_pred, dtype=float)
+def top_decile_lift(y_true, scores, top_fraction: float = 0.10) -> float:
+    """Returning customers caught in the top 10% by score, relative to random picking."""
+    y_true = np.asarray(y_true, dtype=int)
+    scores = np.asarray(scores, dtype=float)
     k = max(1, int(round(len(y_true) * top_fraction)))
-    true_top = set(np.argsort(-y_true, kind="stable")[:k])
-    pred_top = set(np.argsort(-y_pred, kind="stable")[:k])
-    return len(true_top & pred_top) / k
+    top = np.argsort(-scores, kind="stable")[:k]
+    found_share = y_true[top].sum() / max(1, y_true.sum())
+    return float(found_share / top_fraction)
+
+
+def classification_metrics(y_true, prob, threshold: float = 0.5) -> dict:
+    try:
+        y_true = np.asarray(y_true, dtype=int)
+        prob = np.asarray(prob, dtype=float)
+        return {
+            "AUC": float(roc_auc_score(y_true, prob)),
+            "Accuracy": float(accuracy_score(y_true, (prob >= threshold).astype(int))),
+            "Top10_lift": top_decile_lift(y_true, prob),
+        }
+    except Exception as e:
+        raise CustomException(e, sys)
 
 
 def compute_metrics(y_true, y_pred) -> dict:
+    """Money metrics for the expected long-term value."""
     try:
         y_true = np.asarray(y_true, dtype=float)
         y_pred = np.asarray(y_pred, dtype=float)
@@ -41,17 +64,23 @@ def compute_metrics(y_true, y_pred) -> dict:
             "R2": float(r2_score(y_true, y_pred)),
             "RMSE": float(np.sqrt(mean_squared_error(y_true, y_pred))),
             "MAE": float(mean_absolute_error(y_true, y_pred)),
-            "Top10_capture": float(top_decile_capture(y_true, y_pred)),
         }
     except Exception as e:
         raise CustomException(e, sys)
 
 
-def naive_prediction(X: pd.DataFrame) -> np.ndarray:
-    """The rule every model must beat: 12-month CLV = first order value."""
-    return X["first_order_value"].fillna(X["first_order_value"].median()).to_numpy()
+def average_value_if_returning(values, flags) -> float:
+    """Average 12-month spend of the customers who did come back (learned on TRAIN only)."""
+    values = np.asarray(values, dtype=float)
+    flags = np.asarray(flags, dtype=int)
+    return float(values[flags == 1].mean())
+
+
+def expected_value(prob, avg_value_if_returning: float) -> np.ndarray:
+    """Expected long-term (12-month) value = chance of returning x what a returning customer spends."""
+    return np.asarray(prob, dtype=float) * avg_value_if_returning
 
 
 def metrics_table(results: dict) -> pd.DataFrame:
-    """{name: metrics_dict} -> DataFrame sorted by R2 (best first)."""
-    return pd.DataFrame(results).T.sort_values("R2", ascending=False).round(4)
+    """{name: metrics_dict} -> DataFrame, rounded."""
+    return pd.DataFrame(results).T.round(4)

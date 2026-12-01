@@ -1,0 +1,10 @@
+{
+  "avg_value_if_returning": 167.44066371681416,
+  "value_metrics": {
+    "R2": 0.006907721910137665,
+    "RMSE": 36.23397297077409,
+    "MAE": 8.368257780722397
+  },
+  "predicted_total_test": 18851.82604503331,
+  "actual_total_test": 19514.46
+}

@@ -1,7 +1,7 @@
 # Unit Progress Tracker — Ecommerce CLV Project
 
 Every checkpoint from the PredictiveAnalysis (TransOrg) course units, with where it is covered.
-The course examples use a churn (Yes/No) dataset. This project predicts a number (CLV), so where a step names churn columns or AUC, the equivalent used here is noted in *italics*.
+The course example predicts churn (Yes/No). This project predicts whether a customer buys again (Yes/No) from their purchase history, then turns that into expected long-term value, so the course steps apply directly; where a step names churn columns, the equivalent used here is noted in *italics*.
 
 ## Unit 1 — Project Setup ✅
 
@@ -32,17 +32,17 @@ The course examples use a churn (Yes/No) dataset. This project predicts a number
 |---|---|
 | `notebooks/01_eda.ipynb` with exploration and plots | ✅ |
 | `df.info()`, `df.describe()`, `df.shape` | ✅ `01_eda` Part 3 |
-| Target balance with `value_counts(normalize=True)` | ✅ *repeat buyers 4.6% vs one-time 95.4%* |
+| Target balance with `value_counts(normalize=True)` | ✅ *will_buy_again: 2.5% yes vs 97.5% no* |
 | Missing values sorted, descending | ✅ |
 | Type conversion with `errors='coerce'` and nulls counted | ✅ *purchase timestamp (text → datetime), 0 nulls* |
-| Plot 1: target distribution | ✅ *"Repeat Buyer Distribution"* |
-| Plot 2: target by a category, `hue`, x-tick rotation 15 | ✅ *"Repeat Buyers by Payment Type"* |
+| Plot 1: target distribution | ✅ *"Will Buy Again Distribution"* |
+| Plot 2: target by a category, `hue`, x-tick rotation 15 | ✅ *"Will Buy Again by Payment Type"* |
 | Plot 3: correlation heatmap, `annot=True`, `cmap='coolwarm'` | ✅ |
 | 2–3 written observations | ✅ |
-| Rough baseline: LabelEncoder loop, drop target + ID, 80/20, `random_state=42`, stratified | ✅ `04_baseline_model` |
-| Baseline accuracy and AUC recorded | ✅ *LogisticRegression on "buys again?": accuracy 0.954, AUC 0.577*; *regression baseline R² 0.939* |
+| Baseline: LabelEncoder loop, drop target + ID, 80/20, `random_state=42`, `stratify=y`, `LogisticRegression(max_iter=1000)` | ✅ `04_baseline_model` |
+| Baseline accuracy and AUC recorded | ✅ *accuracy 0.974, AUC 0.598* |
 | Data Story answering the 4 questions | ✅ end of `04_baseline_model` |
-| Extra depth | `02_customer_behaviour`, `03_clv_target_generation` (leakage fix) |
+| Extra depth | `02_customer_behaviour`, `03_clv_target_generation` (cut-off design, leakage fix) |
 
 ## Unit 4 — Data Pipeline ✅
 
@@ -50,7 +50,7 @@ The course examples use a churn (Yes/No) dataset. This project predicts a number
 |---|---|
 | `DataIngestion` with `__init__` and `initiate_data_ingestion()` | ✅ `src/components/data_ingestion.py` |
 | Type conversion inside ingestion | ✅ *timestamps via `pd.to_datetime(errors="coerce")`* |
-| Split `test_size=0.2`, `random_state=42`, stratified | ✅ *stratified on repeat buyers* |
+| Split `test_size=0.2`, `random_state=42`, `stratify` on the target | ✅ `stratify=df["will_buy_again"]` |
 | `artifacts/raw.csv`, `train.csv`, `test.csv` | ✅ |
 | `DataTransformation` with `get_data_transformer(numeric_cols, categorical_cols)` and `initiate_data_transformation(train_path, test_path)` | ✅ |
 | Numeric: median imputer + StandardScaler. Categorical: most-frequent imputer + OneHotEncoder(handle_unknown="ignore"). Steps named `"num"` / `"cat"` | ✅ |
@@ -66,30 +66,17 @@ The course examples use a churn (Yes/No) dataset. This project predicts a number
 
 | Checkpoint | Where |
 |---|---|
-| Three candidates: linear, Random Forest, XGBoost | ✅ *Ridge / RandomForestRegressor / XGBRegressor* |
-| 5-fold CV on train; print + log each mean score | ✅ *scoring R² instead of ROC AUC* |
-| Tune only the best (`max(scores, key=scores.get)`) with GridSearchCV, `cv=5`, `n_jobs=-1` | ✅ |
+| Models chosen to suit the problem | ✅ regression models tried first and failed (R² ≤ 0); two-step chosen: classifiers for "will buy again" × average spend (notebook 06, step 0) |
+| Shortlist of three: `LogisticRegression(max_iter=1000)`, `RandomForestClassifier(random_state=42)`, `XGBClassifier(eval_metric="logloss", random_state=42)` | ✅ `src/components/model_trainer.py` |
+| 5-fold CV on train, `scoring="roc_auc"`; print + log each mean CV AUC | ✅ |
+| Tune only the best (`max(scores, key=scores.get)`) with GridSearchCV, `cv=5`, `scoring="roc_auc"`, `n_jobs=-1`, course grids | ✅ |
 | Print `best_params_` and `best_score_` | ✅ |
-| Test set used once, after tuning | ✅ |
-| `artifacts/model.pkl` | ✅ |
-| Comparison table: model, CV before tuning, test after tuning, "selected" marker | ✅ README + `reports/metrics/model_comparison.csv` |
-| Note on test vs CV gap | ✅ CV 0.948 vs test 0.938 |
+| Test set used once: `roc_auc_score` + `classification_report` | ✅ |
+| `artifacts/model.pkl` (`os.makedirs("artifacts", exist_ok=True)`) | ✅ |
+| Comparison table: Model, CV AUC (before tuning), Test AUC (after tuning), selected marker | ✅ README + `reports/metrics/model_comparison.csv` |
+| Note on test vs CV | ✅ CV 0.597 vs test 0.591: close, no overfitting |
 | One-line justification | ✅ README |
-| Extra | naive-rule comparison, repeat-buyer AUC 0.554, top-10% capture |
-
-## Topic requirement — long-term value from purchase history ✅
-
-The topic asks for "the expected long-term value of a customer based on their purchase history and behavior".
-
-| Item | Where |
-|---|---|
-| Purchase-history summary (frequency, recency, T, monetary value) | `src/components/history_clv.py` |
-| BG/NBD (future purchases, P(alive)) + Gamma-Gamma (value per purchase) | `src/components/history_clv.py` |
-| Checked against the published CDNOW parameters | `tests/test_history_clv.py` |
-| Holdout validation on 6 unseen months | `notebooks/07_lifetime_value_history.ipynb` |
-| 12 / 24 / 36-month value per customer | `artifacts/history_clv_predictions.csv` |
-| Comparison with Approach A | notebook 07, README |
-| Runs in the training pipeline | `src/pipeline/train_pipeline.py` |
+| Problem-statement step: expected long-term value | ✅ P(buy again) × average spend of returning customers; test totals within 3.4% |
 
 ## Unit 6 — Deployment ⏳ (next)
 - [ ] `src/pipeline/predict_pipeline.py`: load `preprocessor.pkl` + `model.pkl`, predict CLV from first-order details

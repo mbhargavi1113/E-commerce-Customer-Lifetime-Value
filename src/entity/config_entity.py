@@ -40,13 +40,6 @@ class DataTransformationConfig:
 
 
 @dataclass
-class HistoryCLVConfig:
-    model_path: Path = ARTIFACTS_DIR / "history_clv_model.pkl"
-    predictions_path: Path = ARTIFACTS_DIR / "history_clv_predictions.csv"
-    metrics_path: Path = METRICS_DIR / "history_clv_metrics.json"
-
-
-@dataclass
 class ModelTrainerConfig:
     model_path: Path = ARTIFACTS_DIR / "model.pkl"
     comparison_path: Path = METRICS_DIR / "model_comparison.csv"

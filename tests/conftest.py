@@ -2,12 +2,14 @@
 Shared test fixtures: a tiny synthetic Olist-shaped dataset, so the tests
 run anywhere (including CI) without downloading the real Kaggle files.
 
+Tests use a cut-off of 2017-05-01 and a 12-month future window (to 2018-05-01).
+
 Customers
-  A  one order on 2017-01-10                      -> clv = 100
-  B  orders on 2017-02-01 and 2017-06-01          -> clv = 50 + 70 = 120 (repeat)
-  C  orders on 2017-03-01 and 2018-05-01          -> clv = 80 (2nd order is outside 12 months)
-  D  first order 2018-01-05 (after the cutoff)    -> excluded
-  E  canceled order 2017-01-15, real one 2017-04-01 -> first order = 2017-04-01, clv = 30
+  A  one order 2017-01-10 (history)                     -> buys again: 0, future value 0
+  B  2017-02-01 (history) + 2017-06-01 (future, 70)     -> buys again: 1, future value 70
+  C  2017-03-01 (history) + 2018-05-01 (after window)   -> buys again: 0, future value 0
+  D  first order 2018-01-05 (no history)                -> not in the dataset
+  E  canceled 2017-01-15 + real 2017-04-01 (history)    -> canceled order ignored
 """
 
 import pandas as pd
@@ -29,6 +31,17 @@ def raw_tables():
             "2017-01-10 10:00:00", "2017-02-01 09:00:00", "2017-06-01 20:00:00",
             "2017-03-01 12:00:00", "2018-05-01 12:00:00", "2018-01-05 08:00:00",
             "2017-01-15 11:00:00", "2017-04-01 15:00:00",
+        ],
+        # A's parcel arrives late; E's parcel arrives AFTER the cut-off (must be ignored)
+        "order_delivered_customer_date": [
+            "2017-01-25 10:00:00", "2017-02-08 09:00:00", "2017-06-10 20:00:00",
+            "2017-03-06 12:00:00", "2018-05-09 12:00:00", "2018-01-12 08:00:00",
+            None, "2017-05-20 15:00:00",
+        ],
+        "order_estimated_delivery_date": [
+            "2017-01-20 00:00:00", "2017-02-15 00:00:00", "2017-06-20 00:00:00",
+            "2017-03-15 00:00:00", "2018-05-20 00:00:00", "2018-01-20 00:00:00",
+            "2017-01-30 00:00:00", "2017-04-15 00:00:00",
         ],
     })
     order_items = pd.DataFrame({

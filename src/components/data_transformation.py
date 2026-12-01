@@ -32,7 +32,7 @@ class DataTransformation:
 
     @staticmethod
     def get_data_transformer(numeric_cols=NUMERIC_FEATURES,
-                            categorical_cols=CATEGORICAL_FEATURES) -> ColumnTransformer:
+                             categorical_cols=CATEGORICAL_FEATURES) -> ColumnTransformer:
         try:
             numeric_pipeline = Pipeline(steps=[
                 ("imputer", SimpleImputer(strategy="median")),
