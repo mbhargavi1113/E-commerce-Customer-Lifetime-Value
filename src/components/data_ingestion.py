@@ -4,6 +4,7 @@ E-commerce CLV — Data Ingestion
 Unit 2: load_raw_data() reads the raw Olist tables with logging and
         CustomException.
 Unit 4: DataIngestion runs  load -> validate -> build customer table
+        (purchase history before the cut-off + targets after it)
         and saves artifacts/raw.csv, artifacts/train.csv, artifacts/test.csv.
 
 Run on its own:  python -m src.components.data_ingestion
@@ -16,12 +17,8 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from src.components.data_validation import DataValidation
-from src.components.feature_engineering import (
-    build_customer_dataset,
-    check_target,
-    repeat_buyer_flag,
-)
-from src.config.config import RAW_DATA_DIR, RAW_FILES
+from src.components.feature_engineering import build_customer_dataset, check_target
+from src.config.config import RAW_DATA_DIR, RAW_FILES, TARGET_COL
 from src.entity.config_entity import DataIngestionConfig
 from src.exception import CustomException
 from src.logger import logging
@@ -71,14 +68,13 @@ class DataIngestion:
             Path(self.config.raw_data_path).parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(self.config.raw_data_path, index=False)
 
-            # Regression target, so stratify on "did the customer buy again?".
-            # Repeat buyers are rare (~5%); this keeps them in both splits.
-            # The flag is only used for splitting, never saved as a feature.
+            # stratify on the target, as in the course: returning customers are
+            # rare (~2.5%), and this keeps the same share in train and test
             train_set, test_set = train_test_split(
                 df,
                 test_size=self.config.test_size,
                 random_state=self.config.random_state,
-                stratify=repeat_buyer_flag(df),
+                stratify=df[TARGET_COL],
             )
             train_set.to_csv(self.config.train_data_path, index=False)
             test_set.to_csv(self.config.test_data_path, index=False)

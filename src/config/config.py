@@ -4,7 +4,7 @@ E-commerce CLV — Central Configuration
 Single source of truth for:
   - Folder paths (data, artifacts, reports, logs)
   - Raw Olist file names and the columns each one must have
-  - The CLV target definition (12-month window)
+  - The target definition (history before the cut-off, value in the 12 months after)
   - Feature lists, split settings and hyperparameter grids
 
 Every component, notebook and test imports from here instead of
@@ -50,7 +50,8 @@ RAW_FILES = {
 # Columns the pipeline actually relies on (checked by data validation)
 REQUIRED_COLUMNS = {
     "customers": ["customer_id", "customer_unique_id", "customer_state"],
-    "orders": ["order_id", "customer_id", "order_status", "order_purchase_timestamp"],
+    "orders": ["order_id", "customer_id", "order_status", "order_purchase_timestamp",
+               "order_delivered_customer_date", "order_estimated_delivery_date"],
     "order_items": ["order_id", "order_item_id", "product_id", "seller_id",
                     "price", "freight_value"],
     "payments": ["order_id", "payment_sequential", "payment_type",
@@ -70,64 +71,53 @@ PRIMARY_KEYS = {
 }
 
 # ----------------------------------------------------------------
-# CLV target definition
+# CLV target definition: purchase history BEFORE a cut-off -> value AFTER it
 # ----------------------------------------------------------------
-# clv_12m = total amount a customer pays in the 365 days starting at
-# their FIRST order. Features describe ONLY that first order, so the
-# model never sees information from the future it is predicting.
+# Problem statement: "Predict the expected long-term value of a customer based
+# on their purchase history and behavior."
+#
+#   history window : every purchase BEFORE the cut-off date  -> the features
+#   future window  : the 12 months AFTER the cut-off date     -> the targets
+#
+# Features only ever use the history window, so the model never sees the
+# future it is predicting (no data leakage).
 ID_COL = "customer_unique_id"      # the real person (customer_id changes per order)
-TARGET_COL = "clv_12m"
 TIMESTAMP_COL = "order_purchase_timestamp"
 
-CLV_WINDOW_DAYS = 365
 # Olist effectively ends on 2018-08-31 (Sep/Oct 2018 hold only ~20 orders).
 DATA_END_DATE = pd.Timestamp("2018-09-01")
-# Only customers whose 12-month window fits completely inside the data are used.
-FIRST_ORDER_CUTOFF = DATA_END_DATE - pd.Timedelta(days=CLV_WINDOW_DAYS)
+FUTURE_WINDOW_MONTHS = 12
+CUTOFF_DATE = DATA_END_DATE - pd.DateOffset(months=FUTURE_WINDOW_MONTHS)   # 2017-09-01
+
+TARGET_COL = "will_buy_again"      # Yes/No: buys again in the next 12 months (the model's target)
+VALUE_COL = "future_value_12m"     # money spent in the next 12 months (the long-term value)
 
 # Orders that never produced revenue
 EXCLUDED_STATUSES = ["canceled", "unavailable"]
 
-# A customer is a "repeat buyer" if 12-month spend exceeds the first order by more than this
-REPEAT_TOLERANCE = 0.01
-
 # ----------------------------------------------------------------
-# Features (all known on the day of the first order)
+# Features: purchase history and behaviour before the cut-off
 # ----------------------------------------------------------------
 NUMERIC_FEATURES = [
-    "first_order_value",
-    "n_items",
-    "n_sellers",
-    "freight_value",
-    "freight_ratio",
-    "max_item_price",
-    "payment_installments",
-    "purchase_month",
-    "purchase_dayofweek",
-    "purchase_hour",
-    "is_weekend",
+    "n_orders",            # how often they bought
+    "recency_days",        # days since their last purchase
+    "tenure_days",         # days since their first purchase
+    "total_spend",         # total money spent so far
+    "avg_order_value",     # average order value
+    "max_order_value",     # biggest single order
+    "total_items",         # items bought
+    "n_categories",        # different product categories bought
+    "avg_installments",    # average number of payment installments
+    "freight_ratio",       # share of spend that went on delivery
+    "avg_delivery_days",   # how long their deliveries took
+    "late_delivery_share", # share of their orders that arrived late
 ]
 CATEGORICAL_FEATURES = [
-    "payment_type",
-    "customer_state",
-    "product_category",
+    "payment_type",        # payment method used most
+    "customer_state",      # where they live
+    "top_category",        # category they spent the most on
 ]
 FEATURE_COLUMNS = NUMERIC_FEATURES + CATEGORICAL_FEATURES
-
-# ----------------------------------------------------------------
-# Approach B: lifetime value from purchase history (BG/NBD + Gamma-Gamma)
-# ----------------------------------------------------------------
-# Uses each customer's whole purchase history (how often, how recently,
-# how much) to estimate the expected value over the next 1-3 years.
-HISTORY_TIME_UNIT_DAYS = 7                       # model time is measured in weeks
-WEEKS_PER_MONTH = 365.25 / 12 / 7                # ~4.35
-HISTORY_CALIBRATION_END = pd.Timestamp("2018-03-01")   # validation: fit before this date...
-HISTORY_OBSERVATION_END = DATA_END_DATE                # ...and check the 6 months after it
-CLV_HORIZONS_MONTHS = [12, 24, 36]
-MONTHLY_DISCOUNT_RATE = 0.01                     # ~12.7% a year: money later is worth less today
-# Most Olist repeat buyers have only ONE repeat purchase, so the spend model's
-# parameters can run off to extreme values. A tiny penalty keeps them stable.
-GAMMA_GAMMA_PENALIZER = 1e-5
 
 # ----------------------------------------------------------------
 # Split, cross-validation and tuning
@@ -135,10 +125,11 @@ GAMMA_GAMMA_PENALIZER = 1e-5
 TEST_SIZE = 0.2
 RANDOM_STATE = 42
 CV_FOLDS = 5
-SCORING = "r2"          # higher is better (the regression stand-in for AUC)
+SCORING = "roc_auc"     # the course's primary metric (accuracy misleads on rare Yes cases)
 
+# Grids exactly as in the course (Unit 5)
 PARAM_GRIDS = {
-    "linear_regression": {"alpha": [0.01, 0.1, 1, 10, 100]},
+    "logistic_regression": {"C": [0.01, 0.1, 1, 10]},
     "random_forest": {"n_estimators": [100, 200], "max_depth": [5, 10, None]},
     "xgboost": {"max_depth": [3, 5, 7], "learning_rate": [0.01, 0.1, 0.3]},
 }

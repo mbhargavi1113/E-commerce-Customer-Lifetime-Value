@@ -1,30 +1,21 @@
 # Ecommerce CLV Project
-### E-commerce Customer Lifetime Value (CLV) Prediction
+### E-commerce Customer Lifetime Value Prediction
 
-> **Topic:** predict the expected long-term value of a customer based on their purchase history and behaviour.
+> **Problem statement:** predict the expected long-term value of a customer based on their purchase history and behaviour.
 
-The project answers this in two complementary ways:
-
-| | Approach A — first order | Approach B — purchase history |
-|---|---|---|
-| **Question** | What will a **new** customer be worth in their first year? | What is **every** customer expected to be worth over the next **1, 2 and 3 years**? |
-| **Inputs** | Only the first order | Whole purchase history: how often, how recently, how much |
-| **Method** | Supervised regression (Ridge vs Random Forest vs XGBoost) | Probabilistic BG/NBD + Gamma-Gamma models |
-| **Notebooks** | 03–06 | 07 |
-
-> True lifetime can't be observed (customers are still alive), so, as in industry, value is predicted over fixed horizons. Olist covers only two years, so the longest horizon that can be checked against real data is 12 months; Approach B projects forward to 36 months.
+For every customer, the project looks at their **purchase history and behaviour up to a cut-off date** and predicts what they will do in the **next 12 months**: whether they buy again, and how much they are expected to spend.
 
 ---
 
 ## Overview
 
-Online stores spend money to win every new customer, but they don't know which ones will become valuable. A **Customer Lifetime Value (CLV)** prediction made at the first order lets a business:
+Online stores spend money to win every customer, but most never come back. Knowing each customer's expected future value lets a business:
 
-- spot high-value customers early (VIP onboarding, priority support)
-- decide how much to spend on retaining each customer
-- forecast revenue from new customers and from the existing customer base
+- find the customers most likely to return and target them first
+- decide how much to spend on keeping each customer
+- forecast next year's revenue from the existing customer base
 
-This project builds an end-to-end, reproducible machine-learning pipeline for CLV on real Brazilian e-commerce data. It follows the PredictiveAnalysis (TransOrg) course units: environment setup → logging & exceptions → EDA → data pipeline → model training.
+The project follows the PredictiveAnalysis (TransOrg) course units: environment setup → logging & exceptions → EDA & baseline → data pipeline → model training.
 
 ---
 
@@ -46,39 +37,32 @@ customers ──customer_id──► orders ──order_id──► order_items 
 
 ---
 
-## Problem Definition — Approach A (first order)
+## Problem Definition
+
+```
+|-------- history window --------|-------- future window: 12 months --------|
+first order                  CUT-OFF                                      data end
+                           1 Sep 2017                                    1 Sep 2018
+        features come from here         targets come from here
+```
 
 | | |
 |---|---|
-| **Task** | Regression |
-| **Target** | `clv_12m`: total amount paid in the **365 days starting at the first order** |
-| **Unit** | one row per `customer_unique_id` |
-| **Features** | first-order value, items, sellers, freight, freight share, highest item price, installments, purchase month/day/hour, weekend flag, payment type, state, product category |
-| **Population** | customers whose first order is before **2017-09-01**, so the whole 12-month window is inside the data |
-| **Metrics** | R² (CV & tuning), RMSE, MAE, **top-10% capture** (share of the truly most valuable 10% that the model also ranks in its top 10%) |
-| **Benchmark** | naive rule **CLV = first order value** |
+| **Customers** | 22,226: everyone who bought at least once before the cut-off |
+| **Features (15)** | purchase history and behaviour before the cut-off: number of orders, recency, tenure, total / average / biggest spend, items, categories, installments, freight share, delivery time, late-delivery share, main payment type, state, top category |
+| **Model target** | `will_buy_again`: 1 if the customer buys again in the next 12 months (2.5% do) |
+| **Value target** | `future_value_12m`: money spent in the next 12 months |
+| **Expected long-term value** | P(buy again) × average 12-month spend of a returning customer (BRL 167) |
+| **Main metric** | ROC AUC, as in the course: accuracy is misleading because 97.5% never return |
 
 ### Avoiding data leakage
-An earlier version used `CLV = total_spending` with features such as `total_product_price + total_freight` and `total_orders × average_order_value`. These add up to the target itself (correlation = 1.0), so the model was copying the answer. The current design:
+An earlier version used `CLV = total_spending` with features such as `total_product_price + total_freight` and `total_orders × average_order_value`. These add up to the target itself (correlation = 1.0), so the model was copying the answer. The cut-off design fixes it:
 
-- builds features **only from the first order** (`drop_duplicates(keep="first")`, never `groupby().first()`, which can borrow values from later orders)
-- puts later orders **only** in the target
-- fits the preprocessor on the **train split only**
-- uses the test split **once**
+- features use **only** what happened before the cut-off (delivery facts only if the parcel arrived before it)
+- targets use **only** the 12 months after it
+- the preprocessor is fitted on the **train split only**, and the test split is used **once**
 
-The leakage rules are covered by unit tests (`tests/test_feature_engineering.py`).
-
-## Problem Definition — Approach B (purchase history)
-
-| | |
-|---|---|
-| **Unit of time** | weeks. A *purchase* = all orders a customer placed on one day |
-| **Inputs per customer** | `frequency` (repeat purchases), `recency` (weeks from first to last purchase), `T` (weeks since first purchase), `monetary_value` (average repeat spend) |
-| **BG/NBD** | expected number of future purchases and P(alive), the chance the customer hasn't silently left |
-| **Gamma-Gamma** | expected value of each future purchase |
-| **Output** | expected discounted value over the next 12 / 24 / 36 months (1% monthly discount) |
-| **Validation** | fit on data before 2018-03-01, predict the next 6 months, compare with what actually happened |
-| **Implementation** | written with scipy in `src/components/history_clv.py` (the `lifetimes` library fails on pandas 3). Tests reproduce the parameters published in the original papers on the CDNOW dataset |
+A unit test adds a future order to a customer and checks that only the targets change (`tests/test_feature_engineering.py`).
 
 ---
 
@@ -86,57 +70,39 @@ The leakage rules are covered by unit tests (`tests/test_feature_engineering.py`
 
 ```text
 Ecommerce_clv_project/
-├── data/
-│   ├── raw/                          # Olist CSVs (download from Kaggle, not committed)
-│   └── processed/
+├── data/raw/                     # Olist CSVs (download from Kaggle, not committed)
 ├── notebooks/
-│   ├── 01_eda.ipynb                  # Unit 3 checkpoint: data understanding, EDA, required plots
-│   ├── 02_customer_behaviour.ipynb   # repeat buying, time to 2nd order, segments
-│   ├── 03_clv_target_generation.ipynb# leakage demo, clv_12m definition & checks
-│   ├── 04_baseline_model.ipynb       # naive rule, rough baseline (R², accuracy, AUC), Data Story
-│   ├── 05_data_pipeline.ipynb        # Unit 4: DataIngestion + DataTransformation
-│   ├── 06_model_training.ipynb       # Unit 5: CV comparison, tuning, evaluation
-│   └── 07_lifetime_value_history.ipynb # Approach B: long-term value from purchase history
+│   ├── 01_eda.ipynb              # Unit 3 checkpoint: data understanding, EDA, required plots
+│   ├── 02_customer_behaviour.ipynb   # who comes back, how fast, after which purchases
+│   ├── 03_clv_target_generation.ipynb # leakage demo, cut-off design, targets & features
+│   ├── 04_baseline_model.ipynb   # LabelEncoder + LogisticRegression baseline (accuracy, AUC), Data Story
+│   ├── 05_data_pipeline.ipynb    # Unit 4: DataIngestion + DataTransformation
+│   └── 06_model_training.ipynb   # Unit 5: CV comparison, tuning, evaluation, expected value
 ├── src/
-│   ├── config/config.py              # paths, columns, target window, features, grids
-│   ├── entity/config_entity.py       # dataclasses for each pipeline stage
+│   ├── config/config.py          # paths, columns, cut-off date, features, grids
+│   ├── entity/config_entity.py   # dataclasses for each pipeline stage
 │   ├── components/
-│   │   ├── data_ingestion.py         # load raw → validate → customer table → split
-│   │   ├── data_validation.py        # schema, duplicates, dates, value checks → JSON
-│   │   ├── feature_engineering.py    # order table, first-order features, clv_12m
-│   │   ├── data_transformation.py    # ColumnTransformer → preprocessor.pkl
-│   │   ├── model_evaluation.py       # R², RMSE, MAE, top-10% capture, naive rule
-│   │   ├── model_trainer.py          # compare, tune, test once → model.pkl
-│   │   └── history_clv.py            # Approach B: RFM summary, BG/NBD, Gamma-Gamma, 12/24/36-month CLV
+│   │   ├── data_ingestion.py     # load raw → validate → customer table → split
+│   │   ├── data_validation.py    # schema, duplicates, dates, value checks → JSON
+│   │   ├── feature_engineering.py# order table, history features, future targets
+│   │   ├── data_transformation.py# ColumnTransformer → preprocessor.pkl
+│   │   ├── model_evaluation.py   # AUC, lift, expected value, money metrics
+│   │   └── model_trainer.py      # compare, tune, test once → model.pkl
 │   ├── pipeline/
-│   │   ├── train_pipeline.py         # runs everything end to end
-│   │   └── predict_pipeline.py       # Unit 6 (placeholder)
-│   ├── logger.py                     # timestamped log file per run
-│   ├── exception.py                  # CustomException with file + line
-│   └── utils.py                      # save/load objects and JSON
-├── artifacts/                        # raw.csv, train.csv, test.csv, preprocessor.pkl, model.pkl
-├── reports/
-│   ├── figures/                      # every chart from the notebooks
-│   └── metrics/                      # validation report, baseline & model metrics
-├── tests/                            # 25 pytest tests on synthetic + CDNOW reference data (no download needed)
+│   │   ├── train_pipeline.py     # runs everything end to end
+│   │   └── predict_pipeline.py   # Unit 6 (placeholder)
+│   ├── logger.py                 # timestamped log file per run
+│   ├── exception.py              # CustomException with file + line
+│   └── utils.py                  # save/load objects and JSON
+├── artifacts/                    # raw.csv, train.csv, test.csv, preprocessor.pkl, model.pkl
+├── reports/figures/              # every chart from the notebooks
+├── reports/metrics/              # validation report, model comparison, metrics
+├── tests/                        # 17 pytest tests on synthetic data (no download needed)
 ├── logs/
-├── .github/workflows/tests.yml       # runs the tests on every push
-├── UNIT_PROGRESS.md                  # course unit checklist
-├── requirements.txt · setup.py · pytest.ini · .gitignore
-└── README.md
+├── .github/workflows/tests.yml   # runs the tests on every push
+├── UNIT_PROGRESS.md              # course checkpoint checklist
+└── requirements.txt · setup.py · pytest.ini · .gitignore · README.md
 ```
-
-### Directory responsibilities
-
-| Module | Responsibility |
-|---|---|
-| `config/config.py` | The only place paths, column names, the CLV window, feature lists and hyperparameter grids are defined |
-| `data_validation.py` | Stops on missing columns. Records duplicates, bad dates, negative values and orphan orders in `reports/metrics/data_validation_report.json` |
-| `feature_engineering.py` | Converts dates, drops canceled orders, builds one row per order, then one row per customer from the first order, plus the 12-month target |
-| `data_ingestion.py` | Orchestrates load → validate → build → `check_target()` → stratified 80/20 split (stratified on repeat buyers) |
-| `data_transformation.py` | Median impute + scale numeric columns; most-frequent impute + one-hot categorical columns; unknown categories ignored |
-| `model_trainer.py` | 5-fold CV on Ridge, Random Forest and XGBoost → GridSearchCV on the best → single test evaluation → save |
-| `history_clv.py` | Approach B: purchase-history summary → 6-month holdout check → BG/NBD + Gamma-Gamma on all data → `history_clv_predictions.csv` (P(alive), expected purchases, 12/24/36-month value per customer) |
 
 ---
 
@@ -149,30 +115,22 @@ Ecommerce_clv_project/
  DataValidation ──────────────► reports/metrics/data_validation_report.json
       │
       ▼
- Feature engineering  (first-order features + clv_12m)
+ Feature engineering  (history before the cut-off + targets in the 12 months after)
       │
       ▼
- DataIngestion ───────────────► artifacts/raw.csv, train.csv, test.csv
+ DataIngestion ───────────────► artifacts/raw.csv, train.csv, test.csv  (80/20, stratified)
       │
       ▼
  DataTransformation ──────────► artifacts/preprocessor.pkl
       │
       ▼
- ModelTrainer  (CV → tune → test once)
+ ModelTrainer  (CV AUC → tune best → test once)
       │
       ├──────────────────────► artifacts/model.pkl
       └──────────────────────► reports/metrics/model_comparison.csv, final_metrics.json
-
- Approach B (same order table)
       │
       ▼
- Purchase-history summary (frequency, recency, T, monetary value)
-      │
-      ▼
- HistoryCLVTrainer (holdout check → BG/NBD + Gamma-Gamma)
-      │
-      ├──────────────────────► artifacts/history_clv_model.pkl, history_clv_predictions.csv
-      └──────────────────────► reports/metrics/history_clv_metrics.json
+ Expected value = P(buy again) × BRL 167 ──► reports/metrics/expected_value_metrics.json
 ```
 
 ---
@@ -193,24 +151,22 @@ pip install -r requirements.txt
 #    olist_order_items_dataset.csv        olist_order_payments_dataset.csv
 #    olist_products_dataset.csv           product_category_name_translation.csv
 
-# 4. Train both approaches (≈ 3–4 minutes)
+# 4. Train (about 1 minute)
 python -m src.pipeline.train_pipeline
 
 # 5. Tests (no data download needed)
 pytest
 ```
 
-Run each stage on its own: `python -m src.components.data_ingestion`. To follow the analysis, run the notebooks in order, 01 → 06.
-
 ---
 
 ## Key Findings (EDA)
 
-- **97% of customers buy only once.** Retention, not order size, is the weak point.
-- **97% of repeat purchases happen within a year** of the first, which justifies the 12-month window. 31% of "second orders" are on the same day (the customer checked out twice).
-- **The first category matters:** home appliances (≈ 9%), fashion bags (≈ 6%) and furniture/decor (≈ 4.5%) bring customers back more than telephony or housewares (≈ 2.5%).
-- **A big first order does not mean a loyal customer:** the repeat rate is 2.6–3.3% in every value band.
-- **Value is concentrated:** the top 10% of customers bring ~39% of 12-month revenue.
+- **97% of customers buy only once.** Getting customers back is the business problem.
+- **Only 2.5% of customers buy again** in the 12 months after the cut-off.
+- **Past behaviour matters:** 3+ past orders → 19% return, against 2.4% with one order. Recent buyers return more (3.2% vs 1.9%).
+- **A late delivery halves the return rate** (1.2% vs 2.6%). Voucher payers return more (3.4%) than boleto payers (2.1%).
+- **Every single behaviour is only weakly linked** to returning (all correlations < 0.07), so individual predictions are hard.
 
 ---
 
@@ -218,53 +174,56 @@ Run each stage on its own: `python -m src.components.data_ingestion`. To follow 
 
 ### Baseline (Unit 3)
 
-| Model | Test R² | RMSE | MAE |
-|---|---|---|---|
-| Naive rule (CLV = first order) | 0.9374 | 55.59 | 7.74 |
-| Rough LinearRegression (label-encoded) | 0.9386 | 55.09 | 14.48 |
+LabelEncoder + `LogisticRegression(max_iter=1000)`, 80/20 split, `random_state=42`, `stratify=y`:
 
-Seen as a Yes/No question ("will the customer buy again within 12 months?"), a rough `LogisticRegression(max_iter=1000)` gets **accuracy 0.954 and AUC 0.577**. The accuracy is the same as saying "nobody comes back", which is why accuracy is not trusted here.
+| | Accuracy | AUC |
+|---|---|---|
+| Say "nobody comes back" | 0.975 | 0.50 |
+| Baseline LogisticRegression | 0.974 | 0.598 |
+
+Accuracy is no better than "nobody comes back"; AUC shows a weak but real signal.
+
+### Choosing models that suit the problem (Unit 5, step 0)
+
+The value is an amount of money, so regression models were tried first, predicting `future_value_12m` directly (5-fold CV on the training set):
+
+| Regression model | CV R² |
+|---|---|
+| LinearRegression | −0.008 |
+| RandomForestRegressor | −0.167 |
+| XGBRegressor | −0.259 |
+
+All three fail (R² ≤ 0 = no better than predicting the average), because 97.5% of customers spend nothing after the cut-off. So the problem is split in two: **will the customer come back?** (classification, where history does carry signal), then **× the average spend of a returning customer**. The classifiers compared below suit a rare Yes/No outcome.
 
 ### Model comparison (Unit 5)
 
-5-fold CV on the training split, scored by R². Only the best model was tuned.
+Three standard classifiers for a rare Yes/No outcome, 5-fold CV on the training set, scored by ROC AUC, tuned with the course's grids:
 
-| Model | CV R² (default) | CV R² (tuned) | Test R² | Selected |
-|---|---|---|---|---|
-| **Linear Regression (Ridge)** | 0.9478 | 0.9481 | **0.9383** | ✅ |
-| Random Forest | 0.9366 | – | – | |
-| XGBoost | 0.8949 | – | – | |
+| Model | CV AUC (before tuning) | Test AUC (after tuning) | Selected |
+|---|---|---|---|
+| **LogisticRegression** | 0.5884 | **0.5905** | ✅ |
+| RandomForest | 0.5266 | – | |
+| XGBoost | 0.5330 | – | |
 
-- **Best params:** `alpha = 10`. **CV-test gap:** 0.01, so no overfitting.
-- **Why Ridge:** CLV is almost linear in first-order value. The tree models chase a few very large customers.
-- **Versus the naive rule:** slightly better R²/RMSE, and better on **repeat buyers** (MAE 161.5 vs 169.5). But it is worse on one-time buyers (MAE 7.6 vs 0), and has the same top-10% capture (0.885).
-- **Spotting repeat buyers:** ranking customers by predicted extra spend gives AUC 0.554, only slightly better than chance.
+- **Tuned:** `C = 0.01`, CV AUC 0.5972. **Test AUC 0.5905 is close to the CV score**, so there is no sign of overfitting.
+- **Why LogisticRegression:** with only 2.5% returning customers and weak signals, the simple model generalises best; the tree models overfit noise.
+- **Classification report:** at the default 0.5 cut every customer is predicted "No" (no one's chance reaches 50%), so the probabilities are used for ranking and value instead.
+- **Ranking:** the top 10% of customers by predicted chance contain **1.9×** as many returning customers as a random 10%, and 24% of the test customers' future revenue.
 
-### Approach B — long-term value from purchase history
+### Expected long-term value
 
-**Validation on 6 unseen months (Mar–Aug 2018):**
+Expected value = P(buy again) × BRL 167.44 (the average 12-month spend of returning customers in the training set).
 
-| | Predicted | Actual |
-|---|---|---|
-| Repeat purchases | 739 | 721 (within 3%) |
-| Revenue from them | R$ 114,451 | R$ 107,066 (within 7%) |
+| On the 4,446 test customers | Value |
+|---|---|
+| Predicted 12-month revenue (sum of expected values) | BRL 18,852 |
+| Actual 12-month revenue | BRL 19,514 (within 3.4%) |
+| Per-customer R² / RMSE / MAE | 0.007 / 36.23 / 8.37 |
 
-- **Shop-level forecasts are accurate.** Average predicted purchases also match actual ones for each group of customers (0, 1, 2, 3+ past repeat purchases).
-- **Individual customers are hard:** AUC 0.59 for "will buy again". Per-customer spend errors are no better than predicting 0.
-- **Fitted on all data:** a typical customer makes 0.032 repeat purchases a year (about 1 in 31 buys again), worth ≈ R$159 each. About 85% of customers stop after any given purchase.
-
-| Horizon | Average expected future value per customer | Total for all 94,990 customers |
-|---|---|---|
-| next 12 months | R$ 2.44 | R$ 232,247 |
-| next 24 months | R$ 3.58 | R$ 339,624 |
-| next 36 months | R$ 4.27 | R$ 405,497 |
-
-Customers with 3+ repeat purchases are worth ≈ R$168 over 36 months, against ≈ R$4 for one-time buyers. The top 10% hold 21% of the expected future value.
+Predicting the money amount directly with regression gives R² ≈ 0 (−0.006), which is why the value is built from the probability.
 
 ### Honest conclusion
-- **Approach A** scores new customers on day one but mostly learns "CLV ≈ first order".
-- **Approach B** gives reliable long-term totals and a ranked list of existing customers, but individual predictions stay uncertain.
-- Both point to the same limit: with ~97% one-time buyers, Olist holds little signal about **who** will return. The next real improvement would come from **new signals** (review scores, delivery delays, browsing or marketing data), not from heavier models.
+Purchase history gives a **real but weak** signal about who will return (AUC 0.59, lift 1.9×). The model is reliable for **totals**, such as forecasting revenue and setting retention budgets, but individual values are rough. With ~97% one-time buyers, the next real improvement would come from richer data (reviews, browsing, marketing contact), not from heavier models.
 
 ---
 
@@ -277,7 +236,6 @@ Customers with 3+ repeat purchases are worth ≈ R$168 over 36 months, against �
 | 3 | EDA, baseline, Data Story | ✅ notebooks 01–04 |
 | 4 | Data pipeline (ingestion, transformation) | ✅ notebook 05 |
 | 5 | Model training & tuning | ✅ notebook 06 |
-| + | Long-term value from purchase history (topic requirement) | ✅ notebook 07 |
 | 6 | Prediction pipeline & Flask deployment | ⏳ |
 
 Detailed checklist: [UNIT_PROGRESS.md](UNIT_PROGRESS.md)
@@ -285,7 +243,7 @@ Detailed checklist: [UNIT_PROGRESS.md](UNIT_PROGRESS.md)
 ---
 
 ## Tools
-Python · pandas · NumPy · SciPy · scikit-learn · XGBoost · Matplotlib · Seaborn · Jupyter · pytest · Git/GitHub · Flask (Unit 6)
+Python · pandas · NumPy · scikit-learn · XGBoost · Matplotlib · Seaborn · Jupyter · pytest · Git/GitHub · Flask (Unit 6)
 
 ## Author
 **Bhargavi** — PredictiveAnalysis (TransOrg) course project

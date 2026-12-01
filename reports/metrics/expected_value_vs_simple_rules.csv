@@ -1,0 +1,4 @@
+,R2,RMSE,MAE
+Expected value (model),0.0069,36.234,8.3683
+Same average for everyone,-0.0,36.36,8.4295
+Predict 0 for everyone,-0.0146,36.6237,4.3892

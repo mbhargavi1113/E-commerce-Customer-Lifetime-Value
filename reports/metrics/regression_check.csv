@@ -1,0 +1,4 @@
+,CV R² (predicting the money directly)
+LinearRegression,-0.0084
+RandomForestRegressor,-0.1665
+XGBRegressor,-0.2592
