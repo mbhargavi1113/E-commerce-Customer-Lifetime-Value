@@ -7,11 +7,11 @@ The course example predicts churn (Yes/No). This project predicts whether a cust
 
 | Checkpoint | Where |
 |---|---|
-| Python 3.10+ | Python 3.13 (`setup.py` requires ≥ 3.10) |
+| Python 3.10+ | Python 3.11.9 (`.python-version`; `setup.py` requires ≥ 3.10) |
 | Virtual environment `venv/` (not committed) | `.gitignore` |
 | `requirements.txt` with pandas, numpy, scikit-learn, matplotlib, seaborn, jupyter, flask | ✅ (+ xgboost, pytest) |
 | Folder structure: `data/raw/`, `notebooks/01_eda.ipynb`, `src/__init__.py`, `src/logger.py`, `src/exception.py`, `src/components/{data_ingestion, data_transformation, model_trainer}.py`, `src/pipeline/{train_pipeline, predict_pipeline}.py`, `artifacts/`, `README.md`, `.gitignore` | ✅ all present |
-| `.gitignore` has `venv/`, `__pycache__/`, `*.pyc`, `.ipynb_checkpoints/`, `artifacts/*.pkl`, `.env` | ✅ |
+| `.gitignore` has `venv/`, `__pycache__/`, `*.pyc`, `.ipynb_checkpoints/`, `.env` | ✅ (`artifacts/*.pkl` removed in Unit 6: the deployed app needs them) |
 | README: what it predicts and why, dataset + source, setup/run steps, current status | ✅ `README.md` |
 | GitHub repo, `main` branch, 2–3+ real commits | ✅ (initial commit, structure, EDA, README commits) |
 
@@ -78,7 +78,20 @@ The course example predicts churn (Yes/No). This project predicts whether a cust
 | One-line justification | ✅ README |
 | Problem-statement step: expected long-term value | ✅ P(buy again) × average spend of returning customers; test totals within 3.4% |
 
-## Unit 6 — Deployment ⏳ (next)
-- [ ] `src/pipeline/predict_pipeline.py`: load `preprocessor.pkl` + `model.pkl`, predict CLV from first-order details
-- [ ] Flask app with an input form
-- [ ] Deploy (e.g. Render)
+## Unit 6 — Prediction Pipeline & Deployment ✅
+
+| Checkpoint | Where |
+|---|---|
+| `CustomData` class with `to_dataframe()` (+ `**other_fields`): form inputs → 1-row DataFrame with the columns the preprocessor expects; errors wrapped in `CustomException` | ✅ `src/pipeline/predict_pipeline.py` *(purchase-history fields instead of churn fields; 3 features calculated as in training)* |
+| `PredictPipeline`: loads `artifacts/preprocessor.pkl` + `artifacts/model.pkl` | ✅ |
+| Uses `transform()`, not `fit_transform()` | ✅ |
+| Returns predicted class and probability of class 1 | ✅ *chance of buying again*, shown as "Likely / Unlikely to buy again" with the % to one decimal, plus expected value = chance × BRL 167.44 |
+| `app.py`: `/` renders the form, `/predict` (POST) reads the form, converts types, predicts, shows result with % | ✅ (+ `/api/predict` JSON and `/health`) |
+| Runs on `host="0.0.0.0"`, `port=5000`, `debug=True` under `__main__` | ✅ |
+| `templates/index.html`: an input for every model feature, dropdowns, Jinja result block | ✅ |
+| Local test: `python app.py` → `http://localhost:5000` gives a sensible prediction | ✅ loyal recent customer ≈ 14% (5.5× average), one-time old customer ≈ 0.8% |
+| Rejects missing or invalid input without crashing | ✅ server-side checks with messages (status 400), tested in `tests/test_predict_pipeline.py` |
+| `flask` and `gunicorn` in `requirements.txt` | ✅ (+ `pandas`, `numpy`, `scikit-learn` pinned, `.python-version` 3.11.9) |
+| Deployed on Render: build `pip install -r requirements.txt`, start `gunicorn app:app` | ✅ LIVE_APP_URL |
+| README updated with the live link and a one-paragraph summary | ✅ |
+| Walkthrough: dataset, baseline, final model and why it was chosen | ✅ presentation + README |

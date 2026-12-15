@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E-commerce Customer Lifetime Value Predictor</title>
+  <style>
+    :root { --teal:#0E4F55; --teal2:#3E9C8F; --mint:#EEF5F5; --orange:#F08A24; --red:#C0392B; --ink:#1B2A2F; --grey:#6B7C80; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family: "Segoe UI", Calibri, Arial, sans-serif; color:var(--ink); background:#F7FAFA; }
+    header { background:var(--teal); color:#fff; padding:28px 20px; }
+    header .wrap, main { max-width:1080px; margin:0 auto; }
+    header h1 { margin:0 0 6px; font-size:28px; }
+    header p { margin:0; color:#CFE5E2; font-size:16px; line-height:1.5; }
+    main { padding:24px 20px 48px; display:grid; grid-template-columns: 1.35fr 1fr; gap:24px; align-items:start; }
+    @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+    .card { background:#fff; border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.07); padding:22px; }
+    h2 { margin:0 0 14px; font-size:20px; color:var(--teal); }
+    .examples { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+    .examples span { color:var(--grey); font-size:14px; align-self:center; }
+    button { font:inherit; cursor:pointer; border:none; border-radius:8px; }
+    .ex { background:var(--mint); color:var(--teal); padding:7px 12px; font-size:14px; border:1px solid #CFE2E0; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px 16px; }
+    @media (max-width: 520px) { .grid { grid-template-columns:1fr; } }
+    label { display:block; font-weight:600; font-size:14px; margin-bottom:4px; }
+    .help { display:block; color:var(--grey); font-size:12px; margin-top:3px; }
+    input, select { width:100%; padding:9px 10px; font:inherit; font-size:15px; border:1px solid #C9D6D6; border-radius:8px; background:#fff; }
+    input:focus, select:focus { outline:2px solid var(--teal2); border-color:var(--teal2); }
+    .opt { font-weight:400; color:var(--grey); }
+    .submit { margin-top:20px; width:100%; background:var(--orange); color:#fff; padding:13px; font-size:17px; font-weight:700; }
+    .errors { background:#FDECEA; border:1px solid #F5C2BC; color:var(--red); border-radius:10px; padding:12px 16px; margin-bottom:16px; }
+    .errors ul { margin:6px 0 0; padding-left:20px; }
+    .big { font-size:44px; font-weight:800; color:var(--orange); margin:2px 0; }
+    .muted { color:var(--grey); font-size:14px; }
+    .stat { background:var(--mint); border-radius:10px; padding:14px 16px; margin-top:12px; }
+    .stat b { font-size:24px; color:var(--teal); }
+    .bar { height:10px; background:#DCE9E8; border-radius:6px; margin-top:8px; position:relative; }
+    .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:6px; background:var(--teal2); }
+    .verdict { font-size:18px; font-weight:700; color:var(--teal); margin-bottom:10px; }
+    .level { display:inline-block; margin-top:10px; padding:6px 12px; border-radius:20px; background:var(--teal); color:#fff; font-size:14px; }
+    .how { font-size:14px; line-height:1.55; }
+    .how code { background:var(--mint); padding:1px 5px; border-radius:4px; }
+    footer { text-align:center; color:var(--grey); font-size:13px; padding:0 20px 28px; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>E-commerce Customer Lifetime Value Predictor</h1>
+    <p>Enter a customer's purchase history. The model predicts their chance of buying again in the next 12 months
+      and turns it into an expected long-term value.</p>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Customer's purchase history</h2>
+    <div class="examples">
+      <span>Try an example:</span>
+      <button type="button" class="ex" onclick="fillExample('loyal')">Loyal, recent customer</button>
+      <button type="button" class="ex" onclick="fillExample('onetime')">One-time, old customer</button>
+    </div>
+
+    {% if errors %}
+    <div class="errors" role="alert"><strong>Please fix these:</strong>
+      <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    <form id="clv-form" method="post" action="/predict" novalidate>
+      <div class="grid">
+        {% for name, label, kind, required, minimum, help in number_fields %}
+        <div>
+          <label for="{{ name }}">{{ label }}{% if not required %} <span class="opt">(optional)</span>{% endif %}</label>
+          <input id="{{ name }}" name="{{ name }}" type="number" min="{{ minimum }}"
+                 step="{{ '1' if kind.__name__ == 'int' else '0.01' }}"
+                 value="{{ values.get(name, '') }}" {% if required %}required{% endif %}>
+          <span class="help">{{ help }}</span>
+        </div>
+        {% endfor %}
+        {% for name, label in choice_fields %}
+        <div>
+          <label for="{{ name }}">{{ label }}</label>
+          <select id="{{ name }}" name="{{ name }}" required>
+            <option value="">Choose…</option>
+            {% for option in choices[name] %}
+            <option value="{{ option }}" {% if values.get(name) == option %}selected{% endif %}>{{ option.replace('_', ' ') }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endfor %}
+      </div>
+      <button class="submit" type="submit">Predict customer value</button>
+    </form>
+  </section>
+
+  <aside>
+    {% if result %}
+    <section class="card" id="result">
+      <h2>Prediction</h2>
+      <div class="verdict">{{ result.result }}</div>
+      <div class="muted">Expected value in the next 12 months</div>
+      <div class="big">BRL {{ '%.2f' % result.expected_value }}</div>
+      <div class="muted">= {{ '%.1f' % (result.probability * 100) }}% chance × BRL {{ '%.2f' % result.avg_value_if_returning }}</div>
+
+      <div class="stat">
+        <div class="muted">Chance of buying again in the next 12 months</div>
+        <b>{{ result.probability_pct }}%</b>
+        <span class="muted">&nbsp;vs {{ '%.1f' % (result.base_rate * 100) }}% for an average customer</span>
+        <div class="bar"><i style="width: {{ [result.probability / 0.10 * 100, 100] | min }}%"></i></div>
+        <div class="level">{{ result.level }} ({{ '%.1f' % result.times_average }}×)</div>
+      </div>
+      <p class="muted" style="margin-top:14px">Only about 1 in 40 customers buys again, so even a good customer's chance is small.
+        Use the value to <b>rank</b> customers and to forecast total revenue, not as a promise for one person.</p>
+    </section>
+    {% endif %}
+
+    <section class="card how" style="margin-top: {{ '20px' if result else '0' }}">
+      <h2>How it works</h2>
+      <ol style="padding-left:18px; margin:0">
+        <li>Your inputs become the same 15 features the model was trained on.</li>
+        <li>The saved preprocessor prepares them with <code>transform()</code> (no re-training).</li>
+        <li>A Logistic Regression model gives the chance of buying again in the next 12 months.</li>
+        <li>Expected value = chance × BRL {{ '%.2f' % avg_value }}, the average 12-month spend of a returning customer.</li>
+      </ol>
+      <p class="muted">Trained on Olist (Brazil) orders before 1 Sep 2017, checked on the following 12 months. Test AUC 0.59.</p>
+    </section>
+  </aside>
+</main>
+
+<footer>E-commerce Customer Lifetime Value project · Olist Brazilian e-commerce data</footer>
+
+<script>
+  const EXAMPLES = {
+    loyal: { n_orders: 3, total_spend: 450, max_order_value: 220, total_items: 5, n_categories: 2,
+             recency_days: 15, tenure_days: 300, avg_installments: 4, total_freight: 45,
+             avg_delivery_days: 7, late_deliveries: 0, payment_type: "credit_card",
+             customer_state: "SP", top_category: "bed_bath_table" },
+    onetime: { n_orders: 1, total_spend: 60, max_order_value: 60, total_items: 1, n_categories: 1,
+               recency_days: 340, tenure_days: 340, avg_installments: 1, total_freight: 20,
+               avg_delivery_days: 25, late_deliveries: 1, payment_type: "boleto",
+               customer_state: "RJ", top_category: "sports_leisure" },
+  };
+  function fillExample(key) {
+    for (const [name, value] of Object.entries(EXAMPLES[key])) {
+      const el = document.getElementById(name);
+      if (el) el.value = value;
+    }
+  }
+  {% if result %}document.getElementById("result").scrollIntoView({ behavior: "smooth" });{% endif %}
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@ E-commerce CLV — Training Pipeline (Units 4 + 5)
              -> Train/Test split -> Preprocessor -> Model comparison (CV AUC)
              -> Tuning -> Test once -> artifacts/model.pkl
              -> Expected long-term value = P(buy again) x average spend of returning customers
+             -> artifacts/prediction_config.json (used by the web app, Unit 6)
 
 Run from the project root:
     python -m src.pipeline.train_pipeline
@@ -24,6 +25,7 @@ from src.components.model_evaluation import (
 )
 from src.components.model_trainer import ModelTrainer
 from src.config.config import METRICS_DIR, TARGET_COL, VALUE_COL
+from src.pipeline.predict_pipeline import save_prediction_config
 from src.exception import CustomException
 from src.logger import logging
 from src.utils import save_json
@@ -63,6 +65,9 @@ class TrainPipeline:
                 "actual_total_test": float(test_df[VALUE_COL].sum()),
             }, METRICS_DIR / "expected_value_metrics.json")
             results["value_metrics"] = value_metrics
+
+            # Unit 6: numbers the web app needs (average spend, base rate, dropdown options)
+            save_prediction_config(train_df)
 
             logging.info("===== Training pipeline finished =====")
             return results
