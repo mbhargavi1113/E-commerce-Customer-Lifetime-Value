@@ -5,7 +5,7 @@
 
 For every customer, the project looks at their **purchase history and behaviour up to a cut-off date** and predicts what they will do in the **next 12 months**: whether they buy again, and how much they are expected to spend.
 
-**🌐 Live app:** LIVE_APP_URL
+**🌐 Live app:** https://e-commerce-customer-lifetime-value.onrender.com/
 
 **Summary:** Using 2 years of Olist (Brazil) e-commerce orders, each customer's purchase history before 1 Sep 2017 is turned into 15 features, and the next 12 months show whether they bought again. Because 97.5% of customers never return, predicting money directly fails (R² ≤ 0), so a Logistic Regression model predicts the *chance of buying again* (test AUC 0.59; its top 10% holds 1.9× more returning customers than a random 10%), and the expected long-term value = chance × BRL 167.44, the average 12-month spend of a returning customer. The Flask web app takes a customer's purchase history and shows their chance of returning and expected value.
 

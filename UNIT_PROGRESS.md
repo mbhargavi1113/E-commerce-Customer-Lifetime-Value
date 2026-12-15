@@ -92,6 +92,6 @@ The course example predicts churn (Yes/No). This project predicts whether a cust
 | Local test: `python app.py` → `http://localhost:5000` gives a sensible prediction | ✅ loyal recent customer ≈ 14% (5.5× average), one-time old customer ≈ 0.8% |
 | Rejects missing or invalid input without crashing | ✅ server-side checks with messages (status 400), tested in `tests/test_predict_pipeline.py` |
 | `flask` and `gunicorn` in `requirements.txt` | ✅ (+ `pandas`, `numpy`, `scikit-learn` pinned, `.python-version` 3.11.9) |
-| Deployed on Render: build `pip install -r requirements.txt`, start `gunicorn app:app` | ✅ LIVE_APP_URL |
+| Deployed on Render: build `pip install -r requirements.txt`, start `gunicorn app:app` | ✅ https://e-commerce-customer-lifetime-value.onrender.com/ |
 | README updated with the live link and a one-paragraph summary | ✅ |
 | Walkthrough: dataset, baseline, final model and why it was chosen | ✅ presentation + README |
