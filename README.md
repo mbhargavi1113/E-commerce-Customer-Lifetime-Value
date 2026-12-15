@@ -5,6 +5,10 @@
 
 For every customer, the project looks at their **purchase history and behaviour up to a cut-off date** and predicts what they will do in the **next 12 months**: whether they buy again, and how much they are expected to spend.
 
+**🌐 Live app:** LIVE_APP_URL
+
+**Summary:** Using 2 years of Olist (Brazil) e-commerce orders, each customer's purchase history before 1 Sep 2017 is turned into 15 features, and the next 12 months show whether they bought again. Because 97.5% of customers never return, predicting money directly fails (R² ≤ 0), so a Logistic Regression model predicts the *chance of buying again* (test AUC 0.59; its top 10% holds 1.9× more returning customers than a random 10%), and the expected long-term value = chance × BRL 167.44, the average 12-month spend of a returning customer. The Flask web app takes a customer's purchase history and shows their chance of returning and expected value.
+
 ---
 
 ## Overview
@@ -15,7 +19,7 @@ Online stores spend money to win every customer, but most never come back. Knowi
 - decide how much to spend on keeping each customer
 - forecast next year's revenue from the existing customer base
 
-The project follows the PredictiveAnalysis (TransOrg) course units: environment setup → logging & exceptions → EDA & baseline → data pipeline → model training.
+The project follows the PredictiveAnalysis (TransOrg) course units: environment setup → logging & exceptions → EDA & baseline → data pipeline → model training → prediction pipeline & deployment.
 
 ---
 
@@ -90,18 +94,21 @@ Ecommerce_clv_project/
 │   │   └── model_trainer.py      # compare, tune, test once → model.pkl
 │   ├── pipeline/
 │   │   ├── train_pipeline.py     # runs everything end to end
-│   │   └── predict_pipeline.py   # Unit 6 (placeholder)
+│   │   └── predict_pipeline.py   # Unit 6: CustomData + PredictPipeline
 │   ├── logger.py                 # timestamped log file per run
 │   ├── exception.py              # CustomException with file + line
 │   └── utils.py                  # save/load objects and JSON
-├── artifacts/                    # raw.csv, train.csv, test.csv, preprocessor.pkl, model.pkl
+├── artifacts/                    # raw.csv, train.csv, test.csv, preprocessor.pkl, model.pkl,
+│                                 # prediction_config.json (numbers + dropdown options for the app)
+├── templates/index.html          # Unit 6: the web form and result
+├── app.py                        # Unit 6: Flask app (/ , /predict, /api/predict, /health)
 ├── reports/figures/              # every chart from the notebooks
 ├── reports/metrics/              # validation report, model comparison, metrics
-├── tests/                        # 17 pytest tests on synthetic data (no download needed)
+├── tests/                        # 24 pytest tests on synthetic data (no download needed)
 ├── logs/
 ├── .github/workflows/tests.yml   # runs the tests on every push
 ├── UNIT_PROGRESS.md              # course checkpoint checklist
-└── requirements.txt · setup.py · pytest.ini · .gitignore · README.md
+└── requirements.txt · .python-version · setup.py · pytest.ini · .gitignore · README.md
 ```
 
 ---
@@ -156,7 +163,40 @@ python -m src.pipeline.train_pipeline
 
 # 5. Tests (no data download needed)
 pytest
+
+# 6. Web app (Unit 6)
+python app.py                      # then open http://localhost:5000
 ```
+
+---
+
+## Web App & Deployment (Unit 6)
+
+```
+ form (purchase history) ─► CustomData ─► 1-row DataFrame with the 15 features
+                                              │
+                    preprocessor.pkl ─► transform()   (never fit on new customers)
+                                              │
+                           model.pkl ─► chance of buying again in the next 12 months
+                                              │
+                                              ▼
+              expected 12-month value = chance × BRL 167.44
+```
+
+- **`CustomData`** turns simple inputs (orders, money spent, days since last order, …) into the exact 15 model columns, calculating `avg_order_value`, `freight_ratio` and `late_delivery_share` the same way as in training. It rejects missing, non-numeric, out-of-range and impossible values (e.g. biggest order larger than total spend) with a clear message instead of crashing.
+- **`PredictPipeline`** loads `preprocessor.pkl`, `model.pkl` and `prediction_config.json` once and uses `transform()`, so new customers never change the learned rules.
+- **Result page:** a plain-English verdict ("Likely / Unlikely to buy again") with the probability to one decimal, the expected value, the chance of buying again, and how it compares with an average customer (2.5%).
+- **JSON API:** `POST /api/predict` with the same fields returns the prediction as JSON.
+
+**Deployed on Render** (free web service):
+
+| Setting | Value |
+|---|---|
+| Build command | `pip install -r requirements.txt` |
+| Start command | `gunicorn app:app` |
+| Python version | `3.11.9` (from `.python-version`) |
+
+`gunicorn` is a production server; `python app.py` runs Flask's development server, which is only for local testing. `model.pkl` and `preprocessor.pkl` are committed so the server can load them, and `pandas`, `numpy` and `scikit-learn` are pinned to the versions that trained them.
 
 ---
 
@@ -236,14 +276,14 @@ Purchase history gives a **real but weak** signal about who will return (AUC 0.5
 | 3 | EDA, baseline, Data Story | ✅ notebooks 01–04 |
 | 4 | Data pipeline (ingestion, transformation) | ✅ notebook 05 |
 | 5 | Model training & tuning | ✅ notebook 06 |
-| 6 | Prediction pipeline & Flask deployment | ⏳ |
+| 6 | Prediction pipeline & Flask deployment | ✅ `app.py`, live on Render |
 
 Detailed checklist: [UNIT_PROGRESS.md](UNIT_PROGRESS.md)
 
 ---
 
 ## Tools
-Python · pandas · NumPy · scikit-learn · XGBoost · Matplotlib · Seaborn · Jupyter · pytest · Git/GitHub · Flask (Unit 6)
+Python · pandas · NumPy · scikit-learn · XGBoost · Matplotlib · Seaborn · Jupyter · pytest · Git/GitHub · Flask · gunicorn · Render
 
 ## Author
 **Bhargavi** — PredictiveAnalysis (TransOrg) course project
